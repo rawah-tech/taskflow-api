@@ -72,9 +72,11 @@ Health: http://localhost:4000/health
 
 ## Tests
 ```bash
+cp .env.test.example .env.test
 npm test
 ```
 
+Tests need a reachable PostgreSQL database matching `DATABASE_URL` in `.env.test`.
+
 ## Notes
 - In production, store refresh token expiry based on decoded JWT `exp`, and consider device/session identifiers.
-- Add OpenAPI path definitions for full Swagger coverage (current spec is minimal but functional).

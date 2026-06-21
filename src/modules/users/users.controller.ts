@@ -1,7 +1,8 @@
+import { Prisma } from "@prisma/client";
 import { prisma } from "../../config/prisma.js";
 import { ApiError } from "../../utils/apiError.js";
 import type { Request, Response } from "express";
-import type { ValidatedRequest } from "../../types/http.js";
+import type { AuthValidatedRequest, ValidatedRequest } from "../../types/http.js";
 import type { UserIdParamInput } from "./users.schema.js";
 
 export async function list(_req: Request, res: Response) {
@@ -21,7 +22,31 @@ export async function getOne(req: ValidatedRequest<UserIdParamInput>, res: Respo
   res.json(u);
 }
 
-export async function remove(req: ValidatedRequest<UserIdParamInput>, res: Response) {
-  await prisma.user.delete({ where: { id: req.validated.params.id } });
+export async function remove(req: AuthValidatedRequest<UserIdParamInput>, res: Response) {
+  const targetId = req.validated.params.id;
+
+  if (targetId === req.user.sub) {
+    throw new ApiError(400, "Admins cannot delete their own account");
+  }
+
+  await prisma.$transaction(
+    async (tx) => {
+      const target = await tx.user.findUnique({
+        where: { id: targetId },
+        select: { id: true, role: true },
+      });
+
+      if (!target) throw new ApiError(404, "User not found");
+
+      if (target.role === "ADMIN") {
+        const adminCount = await tx.user.count({ where: { role: "ADMIN" } });
+        if (adminCount <= 1) throw new ApiError(409, "Cannot delete the last admin account");
+      }
+
+      await tx.user.delete({ where: { id: targetId } });
+    },
+    { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }
+  );
+
   res.json({ ok: true });
 }

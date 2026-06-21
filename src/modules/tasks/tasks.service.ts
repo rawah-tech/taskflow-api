@@ -92,7 +92,7 @@ export async function updateTask(user: JwtUser, id: string, data: UpdateTaskInpu
       title: data.title ?? undefined,
       description: data.description ?? undefined,
       status: data.status ?? undefined,
-      assigneeId: data.assigneeId ?? undefined,
+      assigneeId: data.assigneeId === undefined ? undefined : data.assigneeId,
     },
     include: { project: true, assignee: { select: { id: true, email: true, name: true } } },
   });

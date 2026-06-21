@@ -1,3 +1,4 @@
+import { Prisma } from "@prisma/client";
 import { prisma } from "../../config/prisma.js";
 import { env } from "../../config/env.js";
 import { ApiError } from "../../utils/apiError.js";
@@ -10,13 +11,17 @@ function refreshExpiryDateFromNow() {
 }
 
 export async function registerUser(email: string, password: string, name?: string) {
-  const exists = await prisma.user.findUnique({ where: { email } });
-  if (exists) throw new ApiError(409, "Email already in use");
-
   const passwordHash = await hashPassword(password);
-  const user = await prisma.user.create({ data: { email, name, passwordHash } });
 
-  return { id: user.id, email: user.email, name: user.name, role: user.role };
+  try {
+    const user = await prisma.user.create({ data: { email, name, passwordHash } });
+    return { id: user.id, email: user.email, name: user.name, role: user.role };
+  } catch (err) {
+    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
+      throw new ApiError(409, "Email already in use");
+    }
+    throw err;
+  }
 }
 
 export async function loginUser(email: string, password: string) {
@@ -50,32 +55,42 @@ export async function rotateRefreshToken(oldRefreshToken: string) {
   }
 
   const oldHash = sha256(oldRefreshToken);
+  const now = new Date();
   const stored = await prisma.refreshToken.findUnique({ where: { tokenHash: oldHash } });
 
   if (!stored || stored.revokedAt) {
-    // Basic containment for suspected reuse: revoke all active tokens for user
     await prisma.refreshToken.updateMany({
-      where: { userId: payload.sub, revokedAt: null, expiresAt: { gt: new Date() } },
-      data: { revokedAt: new Date() },
+      where: { userId: payload.sub, revokedAt: null, expiresAt: { gt: now } },
+      data: { revokedAt: now },
     });
     throw new ApiError(401, "Refresh token reuse detected. Please login again.");
   }
-  if (stored.expiresAt <= new Date()) throw new ApiError(401, "Invalid/expired refresh token");
-
-  await prisma.refreshToken.update({
-    where: { tokenHash: oldHash },
-    data: { revokedAt: new Date() },
-  });
+  if (stored.expiresAt <= now) throw new ApiError(401, "Invalid/expired refresh token");
 
   const newAccessToken = signAccessToken({ sub: payload.sub, role: payload.role });
   const newRefreshToken = signRefreshToken({ sub: payload.sub, role: payload.role });
 
-  await prisma.refreshToken.create({
-    data: {
-      tokenHash: sha256(newRefreshToken),
-      userId: payload.sub,
-      expiresAt: refreshExpiryDateFromNow(),
-    },
+  await prisma.$transaction(async (tx) => {
+    const revoked = await tx.refreshToken.updateMany({
+      where: { tokenHash: oldHash, revokedAt: null, expiresAt: { gt: now } },
+      data: { revokedAt: now },
+    });
+
+    if (revoked.count !== 1) {
+      await tx.refreshToken.updateMany({
+        where: { userId: payload.sub, revokedAt: null, expiresAt: { gt: now } },
+        data: { revokedAt: now },
+      });
+      throw new ApiError(401, "Refresh token reuse detected. Please login again.");
+    }
+
+    await tx.refreshToken.create({
+      data: {
+        tokenHash: sha256(newRefreshToken),
+        userId: payload.sub,
+        expiresAt: refreshExpiryDateFromNow(),
+      },
+    });
   });
 
   return { accessToken: newAccessToken, refreshToken: newRefreshToken };
