@@ -1,0 +1,80 @@
+# TaskFlow API (Node.js + Express + PostgreSQL + Prisma)
+
+A portfolio-grade REST API with:
+- JWT auth (access + refresh with rotation)
+- RBAC (ADMIN/USER)
+- Projects + Tasks
+- Zod validation + centralized error handling
+- Swagger docs (`/docs`)
+- Jest + Supertest integration tests
+- Docker Compose Postgres
+
+## Requirements
+- Node.js 20+
+- Docker (for Postgres)
+
+## Quick start
+
+```bash
+# 1) Start Postgres
+docker compose up -d
+
+# 2) Install deps
+npm i
+
+# 3) Create env
+cp .env.example .env
+
+# 4) Prisma generate + migrate
+npx prisma generate
+npx prisma migrate dev --name init
+
+# 5) Seed demo users (admin + user)
+npm run seed
+
+# 6) Run API
+npm run dev
+```
+
+API: http://localhost:4000  
+Docs: http://localhost:4000/docs  
+Health: http://localhost:4000/health
+
+### Seeded accounts
+- Admin: `admin@taskflow.dev` / `AdminPass123!`
+- User: `user@taskflow.dev` / `UserPass123!`
+
+## Auth endpoints
+- `POST /auth/register`
+- `POST /auth/login`
+- `POST /auth/refresh` (rotates refresh tokens)
+- `POST /auth/logout`
+- `GET /auth/me`
+
+## Projects endpoints (USER owns their projects)
+- `POST /projects`
+- `GET /projects?page=&limit=&search=`
+- `GET /projects/:id`
+- `PATCH /projects/:id`
+- `DELETE /projects/:id`
+
+## Tasks endpoints
+- `POST /tasks` (requires `projectId`)
+- `GET /tasks?projectId=&status=&assigneeId=&page=&limit=`
+- `GET /tasks/:id`
+- `PATCH /tasks/:id`
+- `DELETE /tasks/:id`
+
+## Admin endpoints
+- `GET /users`
+- `GET /users/:id`
+- `DELETE /users/:id`
+
+## Tests
+```bash
+npm test
+```
+
+## Notes
+- In production, store refresh token expiry based on decoded JWT `exp`, and consider device/session identifiers.
+- Add OpenAPI path definitions for full Swagger coverage (current spec is minimal but functional).
