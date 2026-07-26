@@ -1,4 +1,3 @@
-import { Prisma } from "@prisma/client";
 import { prisma } from "../../config/prisma.js";
 import { env } from "../../config/env.js";
 import { ApiError } from "../../utils/apiError.js";
@@ -7,6 +6,9 @@ import { sha256, signAccessToken, signRefreshToken, verifyRefresh } from "../../
 function refreshExpiryDateFromNow() {
     return new Date(Date.now() + env.REFRESH_TOKEN_TTL_MS);
 }
+function hasPrismaErrorCode(err, code) {
+    return typeof err === "object" && err !== null && "code" in err && err.code === code;
+}
 export async function registerUser(email, password, name) {
     const passwordHash = await hashPassword(password);
     try {
@@ -14,7 +16,7 @@ export async function registerUser(email, password, name) {
         return { id: user.id, email: user.email, name: user.name, role: user.role };
     }
     catch (err) {
-        if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
+        if (hasPrismaErrorCode(err, "P2002")) {
             throw new ApiError(409, "Email already in use");
         }
         throw err;
