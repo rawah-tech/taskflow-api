@@ -70,13 +70,37 @@ Health: http://localhost:4000/health
 - `GET /users/:id`
 - `DELETE /users/:id`
 
-## Tests
+## Quality checks
+
+Database-backed integration tests require a reachable PostgreSQL database
+matching `DATABASE_URL` in `.env.test`.
+
 ```bash
 cp .env.test.example .env.test
+
+# Lint the TypeScript source
+npm run lint
+
+# Compile the project
+npm run build
+
+# Run the test suite
 npm test
+
+# Run tests and generate a coverage report
+npm run test:coverage
+
+# Run lint, build, and tests together
+npm run check
 ```
 
-Tests need a reachable PostgreSQL database matching `DATABASE_URL` in `.env.test`.
+## Continuous integration
+
+GitHub Actions runs on pushes to `main` and on pull requests with Node.js 20 and
+PostgreSQL 16. It installs the locked dependencies, generates the Prisma client,
+prepares the test schema, and then runs lint, TypeScript compilation, and
+integration tests. The workflow also uses read-only repository permissions, a
+timeout, and concurrency cancellation for superseded runs.
 
 ## Notes
 - In production, store refresh token expiry based on decoded JWT `exp`, and consider device/session identifiers.

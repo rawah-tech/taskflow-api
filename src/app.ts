@@ -44,4 +44,8 @@ app.use("/users", usersRoutes);
 app.use("/projects", projectsRoutes);
 app.use("/tasks", tasksRoutes);
 
+app.use((_req, _res, next) => {
+  next(new ApiError(404, "Route not found"));
+});
+
 app.use(errorMiddleware);
